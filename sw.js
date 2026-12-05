@@ -1,6 +1,6 @@
 // Caches the app shell so the tracker opens offline. API calls always go to the network.
-const CACHE = 'cal-tracker-v1';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icons/icon.svg'];
+const CACHE = 'cal-tracker-v2';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icons/icon.svg', 'vendor/anthropic-sdk.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

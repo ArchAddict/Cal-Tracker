@@ -19,4 +19,4 @@ Then open http://localhost:8000. On a phone, host it on HTTPS (for example GitHu
 
 ## Photo recognition
 
-In Settings, paste an Anthropic API key from console.anthropic.com. It's stored only in your browser and sent only to the Anthropic API. Photos are resized to 1024 px before upload. Calls use `claude-opus-5-5`, return structured JSON, and are billed to your key. The numbers are estimates.
+In Settings, paste an Anthropic API key from console.anthropic.com. It's stored only in your browser and sent only to the Anthropic API. Photos are resized to 1024 px before upload. The Claude SDK is bundled in `vendor/anthropic-sdk.js` (v1.17.0), so nothing loads from outside sites. Calls use `claude-opus-5-5`, return structured JSON, and are billed to your key. The numbers are estimates.

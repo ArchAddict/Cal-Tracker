@@ -1,6 +1,12 @@
 // Cal Tracker: log calories, protein, carbs and fiber by hand or from a meal photo.
 // All data lives in this browser's localStorage. Photos go to Claude only when you snap a meal.
-import Anthropic from 'https://esm.sh/@anthropic-ai/sdk';
+// The Claude SDK is bundled in vendor/ and loaded only when a photo is analyzed,
+// so manual logging, goals and history never depend on it.
+let Anthropic = null;
+async function loadSdk() {
+  if (!Anthropic) Anthropic = (await import('./vendor/anthropic-sdk.js')).default;
+  return Anthropic;
+}
 
 const MODEL = 'claude-opus-5-5';
 const KEYS = { entries: 'ct.entries', goals: 'ct.goals', apiKey: 'ct.apiKey' };
@@ -61,6 +67,7 @@ const totalsFor = (day) =>
     { cal: 0, protein: 0, carbs: 0, fiber: 0 }
   );
 function toast(msg) {
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
@@ -216,6 +223,7 @@ photoInput.addEventListener('change', async () => {
 });
 
 function friendlyError(err) {
+  if (!Anthropic) return "Couldn't load the photo analyzer. Check your connection and try again.";
   if (err instanceof Anthropic.AuthenticationError) return 'Your API key was rejected. Check it in Settings.';
   if (err instanceof Anthropic.RateLimitError) return 'Too many requests right now. Wait a moment and try again.';
   if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Claude. Check your internet connection.";
@@ -269,6 +277,7 @@ const MEAL_SCHEMA = {
 };
 
 async function analyzeMeal(base64) {
+  await loadSdk();
   const client = new Anthropic({
     apiKey: localStorage.getItem(KEYS.apiKey),
     dangerouslyAllowBrowser: true, // the key is the user's own and stays in their browser
