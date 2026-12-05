@@ -135,3 +135,13 @@ tr + tr td { border-top: 1px solid var(--line); }
   position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 0.9rem; z-index: 50;
 }
+
+.lookup { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.lookup textarea { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: vertical; width: 100%; }
+.lookup .row { align-items: flex-end; }
+.lookup .servings { width: 96px; flex: none; }
+.lookup .row .btn { flex: 1; }
+.lookup-sources { margin: 4px 0 0; padding-left: 18px; }
+.lookup-sources a { color: var(--accent); word-break: break-word; }
+.or { margin: 2px 0 0; }
+[hidden] { display: none !important; }

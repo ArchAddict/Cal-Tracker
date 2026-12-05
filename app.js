@@ -155,8 +155,13 @@ function openEntryDialog(entry) {
   f.protein.value = entry?.protein ?? 0;
   f.carbs.value = entry?.carbs ?? 0;
   f.fiber.value = entry?.fiber ?? 0;
+  $('#lookup-box').hidden = !!entry;
+  $('.or').hidden = !!entry;
+  $('#lookup-query').value = '';
+  $('#lookup-servings').value = 1;
+  $('#lookup-status').textContent = '';
   $('#entry-dialog').showModal();
-  f.name.focus();
+  (entry ? f.name : $('#lookup-query')).focus();
 }
 $('#open-manual').addEventListener('click', () => openEntryDialog(null));
 $('#entry-form').addEventListener('submit', (ev) => {
@@ -177,6 +182,120 @@ $('#entry-form').addEventListener('submit', (ev) => {
   }
   persist();
   renderToday();
+});
+
+// ---------- web lookup → Claude ----------
+// Claude searches the web (or reads a pasted recipe link), then hands back its numbers
+// through the report_nutrition tool, whose strict schema keeps the answer machine-readable.
+const NUTRITION_TOOL = {
+  name: 'report_nutrition',
+  description: 'Report the nutrition you found, for the number of servings the user asked about. Call this once, at the end.',
+  strict: true,
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['name', 'servings', 'cal', 'protein', 'carbs', 'fiber', 'note', 'sources'],
+    properties: {
+      name: { type: 'string', description: 'Short food name for the log, e.g. "Chicken tikka masala (1 serving)"' },
+      servings: { type: 'string', description: 'What the numbers cover, e.g. "1 serving (about 350 g)"' },
+      cal: { type: 'number', description: 'kcal for the requested servings' },
+      protein: { type: 'number', description: 'grams' },
+      carbs: { type: 'number', description: 'grams' },
+      fiber: { type: 'number', description: 'grams' },
+      note: { type: 'string', description: 'One short sentence: where the numbers came from, or what is estimated. Empty string if nothing to add.' },
+      sources: {
+        type: 'array',
+        items: {
+          type: 'object', additionalProperties: false, required: ['title', 'url'],
+          properties: { title: { type: 'string' }, url: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+
+async function lookupNutrition(query, servings) {
+  await loadSdk();
+  const client = new Anthropic({ apiKey: localStorage.getItem(KEYS.apiKey), dangerouslyAllowBrowser: true });
+  const isUrl = /^https?:\/\/\S+$/i.test(query.trim());
+  const tools = [
+    { type: 'web_search_20260318', name: 'web_search', max_uses: 4 },
+    { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 3 },
+    NUTRITION_TOOL,
+  ];
+  const messages = [{
+    role: 'user',
+    content:
+      (isUrl
+        ? `Here is a recipe link: ${query.trim()}\nRead the recipe. Use the nutrition facts it lists; if it has none, work them out from its ingredients and servings.`
+        : `Find the nutrition for: ${query.trim()}\nSearch the web for a reliable source (a nutrition database, the brand or restaurant's own page, or a well-known recipe that lists nutrition facts).`) +
+      `\n\nI want calories (kcal), protein (g), carbohydrates (g) and fiber (g) for ${servings} serving${servings == 1 ? '' : 's'}. ` +
+      'Scale the numbers to that amount. If sources disagree, use the most typical values. ' +
+      'When you are done, call report_nutrition once with the result and the pages you used. If you could not find anything useful, still call it with your best estimate and say so in note.',
+  }];
+  let container;
+  for (let i = 0; i < 6; i++) {
+    const response = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium' },
+      tools,
+      messages,
+      ...(container ? { container } : {}),
+    });
+    if (response.container?.id) container = response.container.id;
+    const call = response.content.find((b) => b.type === 'tool_use' && b.name === 'report_nutrition');
+    if (call) return call.input;
+    if (response.stop_reason === 'pause_turn') { // server-side search loop paused; resume it
+      messages.push({ role: 'assistant', content: response.content });
+      continue;
+    }
+    if (response.stop_reason === 'refusal') throw new Error("Claude couldn't look that up. Try wording it differently.");
+    // Answered in text without the tool: ask once more for the structured report.
+    const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    messages.push({ role: 'assistant', content: response.content });
+    messages.push({ role: 'user', content: 'Please call report_nutrition now with those numbers.' });
+    if (i >= 3) throw new Error(text || 'No nutrition info came back. Try again or enter it yourself.');
+  }
+  throw new Error('The lookup took too long. Try a more specific search.');
+}
+
+$('#lookup-go').addEventListener('click', async () => {
+  const query = $('#lookup-query').value.trim();
+  const servings = num($('#lookup-servings').value) || 1;
+  const status = $('#lookup-status');
+  if (!query) { $('#lookup-query').focus(); return; }
+  if (!localStorage.getItem(KEYS.apiKey)) {
+    status.textContent = 'Add your Anthropic API key in Settings to look foods up online.';
+    return;
+  }
+  const btn = $('#lookup-go');
+  btn.disabled = true;
+  status.innerHTML = '<span class="spinner"></span>Searching the web… this can take 10–30 seconds.';
+  try {
+    const r = await lookupNutrition(query, servings);
+    const f = $('#entry-form');
+    f.name.value = r.name || query;
+    f.cal.value = num(r.cal);
+    f.protein.value = num(r.protein);
+    f.carbs.value = num(r.carbs);
+    f.fiber.value = num(r.fiber);
+    const safe = (r.sources || []).filter((x) => /^https?:\/\//i.test(x.url)).slice(0, 4);
+    status.innerHTML =
+      `<b>Filled in for ${esc(r.servings || servings + ' serving(s)')}.</b> ${esc(r.note || '')} Check the numbers, then Save.` +
+      (safe.length ? `<ul class="lookup-sources">${safe.map((x) =>
+        `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || x.url)}</a></li>`).join('')}</ul>` : '');
+  } catch (err) {
+    console.error(err);
+    status.textContent = friendlyError(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#lookup-query').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('#lookup-go').click(); }
 });
 
 // ---------- photo → Claude ----------
@@ -227,8 +346,10 @@ function friendlyError(err) {
   if (err instanceof Anthropic.AuthenticationError) return 'Your API key was rejected. Check it in Settings.';
   if (err instanceof Anthropic.RateLimitError) return 'Too many requests right now. Wait a moment and try again.';
   if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Claude. Check your internet connection.";
+  if (err instanceof Anthropic.BadRequestError && /web.?(search|fetch)/i.test(err.message))
+    return 'Web search is turned off for your Anthropic account. An admin can turn it on in the Claude Console settings. Until then, enter the numbers yourself.';
   if (err instanceof Anthropic.APIError) return `Claude returned an error (${err.status ?? '?'}): ${err.message}`;
-  return err?.message || 'Something went wrong analyzing the photo.';
+  return err?.message || 'Something went wrong. Please try again.';
 }
 
 // Downscale to keep the upload small and fast.
