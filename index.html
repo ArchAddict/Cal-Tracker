@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <title>Cal Tracker</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Cal Tracker</h1>
+  </header>
+
+  <main>
+    <!-- TODAY -->
+    <section id="view-today" class="view active">
+      <div class="daynav">
+        <button id="prev-day" class="icon-btn" aria-label="Previous day">‹</button>
+        <div id="day-label" class="day-label"></div>
+        <button id="next-day" class="icon-btn" aria-label="Next day">›</button>
+      </div>
+      <div id="progress" class="card progress"></div>
+      <div class="actions">
+        <button id="open-manual" class="btn">＋ Add manually</button>
+        <button id="open-camera" class="btn primary">📷 Snap a meal</button>
+      </div>
+      <div id="entries"></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section id="view-history" class="view">
+      <h2>Last 7 days</h2>
+      <div class="seg" id="history-metric">
+        <button data-k="cal" class="on">Calories</button>
+        <button data-k="protein">Protein</button>
+        <button data-k="carbs">Carbs</button>
+        <button data-k="fiber">Fiber</button>
+      </div>
+      <div id="chart" class="card chart"></div>
+      <div id="history-table" class="card"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view">
+      <h2>Daily goals</h2>
+      <form id="goals-form" class="card form">
+        <label>Calories (kcal)<input type="number" name="cal" min="0" inputmode="numeric" required /></label>
+        <label>Protein (g)<input type="number" name="protein" min="0" inputmode="numeric" required /></label>
+        <label>Carbs (g)<input type="number" name="carbs" min="0" inputmode="numeric" required /></label>
+        <label>Fiber (g)<input type="number" name="fiber" min="0" inputmode="numeric" required /></label>
+        <button class="btn primary" type="submit">Save goals</button>
+      </form>
+
+      <h2>Photo recognition</h2>
+      <form id="key-form" class="card form">
+        <p class="muted">Snapping a meal sends the photo to Claude to estimate its nutrition. Paste your Anthropic API key (from console.anthropic.com). It's stored only in this browser.</p>
+        <label>Anthropic API key<input type="password" name="key" autocomplete="off" placeholder="sk-ant-..." /></label>
+        <div class="row">
+          <button class="btn primary" type="submit">Save key</button>
+          <button class="btn" type="button" id="clear-key">Remove key</button>
+        </div>
+      </form>
+
+      <h2>Data</h2>
+      <div class="card row wrap">
+        <button class="btn" id="export">Export JSON</button>
+        <label class="btn">Import JSON<input type="file" id="import" accept="application/json" hidden /></label>
+        <button class="btn danger" id="wipe">Delete all entries</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="today" class="on">Today</button>
+    <button data-view="history">History</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+
+  <!-- Manual entry / edit dialog -->
+  <dialog id="entry-dialog">
+    <form id="entry-form" method="dialog" class="form">
+      <h3 id="entry-title">Add food</h3>
+      <label>Food<input name="name" required placeholder="e.g. Greek yogurt with berries" /></label>
+      <label>Meal
+        <select name="meal">
+          <option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option>
+        </select>
+      </label>
+      <div class="grid2">
+        <label>Calories (kcal)<input type="number" name="cal" min="0" step="1" inputmode="decimal" required /></label>
+        <label>Protein (g)<input type="number" name="protein" min="0" step="0.1" inputmode="decimal" value="0" /></label>
+        <label>Carbs (g)<input type="number" name="carbs" min="0" step="0.1" inputmode="decimal" value="0" /></label>
+        <label>Fiber (g)<input type="number" name="fiber" min="0" step="0.1" inputmode="decimal" value="0" /></label>
+      </div>
+      <div class="row end">
+        <button class="btn" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn primary" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Camera / photo dialog -->
+  <dialog id="photo-dialog">
+    <div class="form">
+      <h3>Snap a meal</h3>
+      <input type="file" id="photo-input" accept="image/*" capture="environment" hidden />
+      <img id="photo-preview" alt="" hidden />
+      <div id="photo-status" class="muted"></div>
+      <div id="photo-items"></div>
+      <div class="row end">
+        <button class="btn" id="photo-cancel">Cancel</button>
+        <button class="btn" id="photo-retake">Retake</button>
+        <button class="btn primary" id="photo-save" disabled>Add to log</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
