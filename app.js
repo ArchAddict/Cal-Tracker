@@ -92,15 +92,26 @@ function renderToday() {
   $('#next-day').style.visibility = currentDay >= today() ? 'hidden' : 'visible';
 
   const t = totalsFor(currentDay);
+  // One donut per macro: the arc fills toward the daily goal.
+  const R = 48, C = 2 * Math.PI * R;
   $('#progress').innerHTML = METRICS.map(({ k, label, unit, color }) => {
     const goal = goals[k] || 0;
-    const pct = goal ? Math.min(100, (t[k] / goal) * 100) : 0;
+    const frac = goal ? Math.min(1, t[k] / goal) : 0;
     const over = goal && t[k] > goal;
     const left = goal - t[k];
-    return `<div class="metric ${over ? 'over' : ''}">
-      <div class="top"><b>${label}</b><span>${fmt(t[k])} / ${fmt(goal)} ${unit}
-        <small class="muted">· ${over ? fmt(-left) + ' over' : fmt(left) + ' left'}</small></span></div>
-      <div class="bar"><span style="width:${pct}%;background:${color}"></span></div>
+    const pct = goal ? Math.round((t[k] / goal) * 100) : 0;
+    const sub = !goal ? 'No goal set' : over ? `⚠ ${fmt(-left)} ${unit} over` : `${fmt(left)} ${unit} left`;
+    return `<div class="ring" style="--c:${color}">
+      <svg viewBox="0 0 120 120" role="img" aria-label="${label}: ${fmt(t[k])} of ${fmt(goal)} ${unit}, ${pct}% of goal">
+        <title>${label}: ${fmt(t[k])} / ${fmt(goal)} ${unit} (${pct}%)</title>
+        <circle class="track" cx="60" cy="60" r="${R}" fill="none" stroke-width="12" />
+        ${frac > 0 ? `<circle class="arc" cx="60" cy="60" r="${R}" fill="none" stroke="${color}" stroke-width="12"
+          stroke-linecap="round" stroke-dasharray="${(frac * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)" />` : ''}
+        <text class="big" x="60" y="62" text-anchor="middle">${fmt(Math.round(t[k]))}</text>
+        <text class="small" x="60" y="80" text-anchor="middle">of ${fmt(goal)} ${unit}</text>
+      </svg>
+      <div class="label"><i></i>${label}</div>
+      <div class="sub ${over ? 'over' : ''}">${sub}</div>
     </div>`;
   }).join('');
 
@@ -490,7 +501,7 @@ function renderHistory() {
   const chartH = 210 - 24 - 40; // card height minus padding and labels
   $('#chart').innerHTML =
     (goal ? `<div class="goal" style="bottom:${14 + 20 + (goal / max) * chartH}px"><span>goal ${fmt(goal)}</span></div>` : '') +
-    totals.map((t) => `<div class="col">
+    totals.map((t) => `<div class="col" title="${prettyDay(t.d)}: ${fmt(t[m.k])} ${m.unit}">
       <span class="val">${t[m.k] ? fmt(t[m.k]) : ''}</span>
       <div class="b" style="height:${(t[m.k] / max) * chartH}px;background:${m.color}"></div>
       <span class="d">${new Date(t.d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
